@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -96,6 +97,37 @@ class SecurityConfigTest {
                 Map.of("sub", "uid-3", "role", 12345));
         Collection<GrantedAuthority> authSeguro = SecurityConfig.extraerAutoridades(tipoInesperado);
         assertEquals(List.of("ROLE_USER"), authSeguro.stream().map(GrantedAuthority::getAuthority).toList());
+    }
+
+    @Test
+    void correoEnListaVerificadoEsAdminYSinVerificarNo() {
+        Set<String> correos = SecurityConfig.normalizarCorreos(" Demo@Kren.mx , otra@kren.mx,");
+        assertEquals(Set.of("demo@kren.mx", "otra@kren.mx"), correos);
+
+        Collection<GrantedAuthority> verificado = SecurityConfig.extraerAutoridades(
+                jwtConCorreo("demo@kren.mx", true), correos);
+        assertEquals(List.of("ROLE_USER", "ROLE_ADMIN"), verificado.stream().map(GrantedAuthority::getAuthority).toList());
+
+        Collection<GrantedAuthority> sinVerificar = SecurityConfig.extraerAutoridades(
+                jwtConCorreo("demo@kren.mx", false), correos);
+        assertEquals(List.of("ROLE_USER"), sinVerificar.stream().map(GrantedAuthority::getAuthority).toList());
+
+        Collection<GrantedAuthority> fueraDeLista = SecurityConfig.extraerAutoridades(
+                jwtConCorreo("nadie@kren.mx", true), correos);
+        assertEquals(List.of("ROLE_USER"), fueraDeLista.stream().map(GrantedAuthority::getAuthority).toList());
+
+        assertEquals(Set.of(), SecurityConfig.normalizarCorreos("  "));
+        Collection<GrantedAuthority> listaVacia = SecurityConfig.extraerAutoridades(
+                jwtConCorreo("demo@kren.mx", true), Set.of());
+        assertEquals(List.of("ROLE_USER"), listaVacia.stream().map(GrantedAuthority::getAuthority).toList());
+    }
+
+    private static Jwt jwtConCorreo(String correo, boolean verificado) {
+        Instant now = Instant.now();
+        return new Jwt(
+                "token", now.minusSeconds(5), now.plusSeconds(3600),
+                Map.of("alg", "RS256"),
+                Map.of("sub", "uid-9", "email", correo, "email_verified", verificado));
     }
 
     private static Jwt jwtBase(String iss, List<String> aud, String sub, Instant iat, Instant exp) {

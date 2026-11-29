@@ -34,8 +34,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Seguridad sin estado (Stateless) respaldada por Firebase Authentication ID Tokens (JWT).
@@ -161,24 +165,54 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtAuthenticationConverter firebaseJwtAuthenticationConverter() {
+    public JwtAuthenticationConverter firebaseJwtAuthenticationConverter(
+            @Value("${kren.admin.correos:}") String correosAdmin) {
+        Set<String> correos = normalizarCorreos(correosAdmin);
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::extraerAutoridades);
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> extraerAutoridades(jwt, correos));
         return converter;
     }
 
-    /**
-     * Asigna `ROLE_USER` a todo token válido y `ROLE_ADMIN` únicamente cuando el custom claim
-     * estándar de Firebase `role` equivale a `"ADMIN"`.
-     */
+    /** "a@x.com, B@x.com" → {a@x.com, b@x.com}; vacío o en blanco → sin administradores por correo. */
+    static Set<String> normalizarCorreos(String lista) {
+        if (lista == null || lista.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(lista.split(","))
+                .map(c -> c.trim().toLowerCase(Locale.ROOT))
+                .filter(c -> !c.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
     static Collection<GrantedAuthority> extraerAutoridades(Jwt jwt) {
+        return extraerAutoridades(jwt, Set.of());
+    }
+
+    /**
+     * Asigna `ROLE_USER` a todo token válido y `ROLE_ADMIN` cuando el custom claim de Firebase
+     * `role` equivale a `"ADMIN"` o cuando el correo del token está en [correosAdmin] y Firebase
+     * lo marca como verificado (`email_verified == true`).
+     */
+    static Collection<GrantedAuthority> extraerAutoridades(Jwt jwt, Set<String> correosAdmin) {
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
 
         Object roleClaim = jwt.getClaims().get("role");
-        if (roleClaim instanceof String role && "ADMIN".equalsIgnoreCase(role.trim())) {
+        boolean porClaim = roleClaim instanceof String role && "ADMIN".equalsIgnoreCase(role.trim());
+        if (porClaim || esCorreoAdminVerificado(jwt, correosAdmin)) {
             authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
         }
         return authorities;
+    }
+
+    private static boolean esCorreoAdminVerificado(Jwt jwt, Set<String> correosAdmin) {
+        if (correosAdmin.isEmpty()) {
+            return false;
+        }
+        Object correo = jwt.getClaims().get("email");
+        Object verificado = jwt.getClaims().get("email_verified");
+        return correo instanceof String c
+                && Boolean.TRUE.equals(verificado)
+                && correosAdmin.contains(c.trim().toLowerCase(Locale.ROOT));
     }
 }
