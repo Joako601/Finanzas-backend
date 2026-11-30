@@ -1,5 +1,6 @@
 package backend.web.exception;
 
+import backend.domain.exception.LimiteExcedidoException;
 import backend.domain.exception.OperacionInvalidaException;
 import backend.domain.exception.RecursoNoEncontradoException;
 import backend.domain.exception.ServicioExternoNoDisponibleException;
@@ -130,6 +131,11 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
                 "No se pudo completar la operación por conflicto o referencia inexistente.");
+    }
+
+    @ExceptionHandler(LimiteExcedidoException.class)
+    public ProblemDetail handleLimite(LimiteExcedidoException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
     }
 
     @ExceptionHandler(ServicioExternoNoDisponibleException.class)

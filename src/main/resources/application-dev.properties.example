@@ -20,3 +20,7 @@ finanzas.openapi.enabled=true
 finanzas.external.banxico.token=
 # Tu correo de la demo, para administrar el catálogo desde la app.
 kren.admin.correos=tu-correo@ejemplo.com
+
+# Llave gratuita de Gemini (https://aistudio.google.com/apikey) para el asistente del catálogo.
+# Opcional: si queda vacía, POST /api/v1/asistente responde 503 y el resto sigue igual.
+finanzas.external.gemini.api-key=
