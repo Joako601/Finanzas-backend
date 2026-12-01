@@ -68,7 +68,11 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .headers(headers -> headers
                         .referrerPolicy(rp -> rp.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
-                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+                        // Swagger UI carga sus propios JS/CSS e imágenes data:; con 'none' se ve en blanco.
+                        // Solo se relaja cuando Swagger está habilitado (dev); en producción sigue 'none'.
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(openApiEnabled
+                                ? "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+                                : "default-src 'none'; frame-ancestors 'none'"))
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
